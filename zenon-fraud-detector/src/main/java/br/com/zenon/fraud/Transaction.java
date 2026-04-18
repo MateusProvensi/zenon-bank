@@ -6,12 +6,8 @@ public record Transaction(
         Long step,
         TransactionType type,
         BigDecimal amount,
-        String nameOrigin,
-        BigDecimal oldBalanceOrigin,
-        BigDecimal newBalanceOrigin,
-        String nameDestiny,
-        BigDecimal oldBalanceDestiny,
-        BigDecimal newBalanceDestiny,
+        TransactionCustomer origin,
+        TransactionCustomer recipient,
         boolean isFraud,
         boolean isFlaggedFraud
 ) {
