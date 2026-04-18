@@ -4,22 +4,57 @@ import java.util.List;
 
 public class Main {
 
-    static void main(String[] args) {
-        //TransactionIngestor transactionIngestor = new TransactionIngestor("data/paysim_with_bad_data.csv");
+    void main(String[] args) {
         TransactionIngestor transactionIngestor = new TransactionIngestor("data/fraud_log.csv");
 
-        List<Transaction> firstFiftyThousandsTransactions = transactionIngestor.getTransactionsLimitBy(50_000);
+        List<Transaction> transactions = transactionIngestor.getTransactionsLimitBy(100_000);
 
-        FraudAnalyzer fraudAnalyzer = new FraudAnalyzer(firstFiftyThousandsTransactions);
+        TransactionRepository transactionListRepository = new TransactionListRepository(transactions);
 
-        System.out.println("1. Total transactions with Fraud: " + fraudAnalyzer.getTransactionsWithFraud().size());
-        System.out.println("2. Top 3 transactions with bigger values: ");
-        fraudAnalyzer.top3FraudBiggerValues().forEach((transaction -> System.out.println(transaction.amount())));
-        System.out.println("3. Suspect Clients: ");
-        fraudAnalyzer.getFiveSuspectsClientsWithBiggerAmounts().forEach(System.out::println);
-        System.out.println("4. Total Loss: ");
-        System.out.println(fraudAnalyzer.totalLoss());
-        System.out.println("5. Fraud BY Type Transacion: ");
-        fraudAnalyzer.fraudByType().forEach((type, amount) -> System.out.println(type + ": " + amount));
+        TransactionRepository transactionMapRepository = new TransactionMapRepository(transactions);
+
+//        String originNameNotExists = "C12345";
+//
+//        transactionListRepository.findByOriginName(originNameNotExists).ifPresentOrElse(
+//                transaction -> System.out.println("Transaction found: " + transaction),
+//                () -> System.out.println("Transaction not found for origin name: " + originNameNotExists)
+//        );
+//
+//        String originNameExists = "C1231006815";
+//
+//        transactionListRepository.findByOriginName(originNameExists).ifPresentOrElse(
+//                transaction -> System.out.println("Transaction found: " + transaction),
+//                () -> System.out.println("Transaction not found for origin name: " + originNameExists)
+//        );
+
+        long initialTime = System.nanoTime();
+
+        String lastOriginName = "C1868032458";
+
+        transactionListRepository.findByOriginName(lastOriginName).ifPresentOrElse(
+                transaction -> System.out.println("Transaction found: " + transaction),
+                () -> System.out.println("Transaction not found for origin name: " + lastOriginName)
+        );
+
+        long finalTime = System.nanoTime();
+
+        long durationTime = finalTime - initialTime;
+
+        System.out.println("Duration time: " + durationTime + " nanoseconds");
+
+        initialTime = System.nanoTime();
+
+        transactionListRepository.findByOriginName(lastOriginName).ifPresentOrElse(
+                transaction -> System.out.println("Transaction found: " + transaction),
+                () -> System.out.println("Transaction not found for origin name: " + lastOriginName)
+        );
+
+        finalTime = System.nanoTime();
+
+        durationTime = finalTime - initialTime;
+
+        System.out.println("Duration time: " + durationTime + " nanoseconds");
+
+
     }
 }
