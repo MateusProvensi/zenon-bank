@@ -56,7 +56,7 @@ public class TransactionIngestor {
 
             String line;
 
-            while ((line = br.readLine()) != null && transactions.size() < maxTransactions) {
+            while ((line = br.readLine()) != null && (maxTransactions == 0 || transactions.size() < maxTransactions)) {
                 if (line.isBlank()) {
                     continue;
                 }

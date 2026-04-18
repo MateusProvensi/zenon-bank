@@ -1,59 +1,51 @@
 package br.com.zenon.fraud;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.stream.Stream;
 
 public class Main {
 
     void main(String[] args) {
-        TransactionIngestor transactionIngestor = new TransactionIngestor("data/fraud_log.csv");
+        TransactionReport transactionReport = new TransactionReport("data/fraud_log.csv");
 
-        List<Transaction> transactions = transactionIngestor.getTransactionsLimitBy(100_000);
+        //List<Transaction> transactions = transactionIngestor.getTransactionsLimitBy(100_000);
 
-        TransactionRepository transactionListRepository = new TransactionListRepository(transactions);
+        Stream<String> lines = transactionReport.getStreamsFile();
 
-        TransactionRepository transactionMapRepository = new TransactionMapRepository(transactions);
+        Long totalLines = -1L;
+        Long totalFraud = 0L;
+        BigDecimal totalAmount = BigDecimal.ZERO;
 
-//        String originNameNotExists = "C12345";
-//
-//        transactionListRepository.findByOriginName(originNameNotExists).ifPresentOrElse(
-//                transaction -> System.out.println("Transaction found: " + transaction),
-//                () -> System.out.println("Transaction not found for origin name: " + originNameNotExists)
-//        );
-//
-//        String originNameExists = "C1231006815";
-//
-//        transactionListRepository.findByOriginName(originNameExists).ifPresentOrElse(
-//                transaction -> System.out.println("Transaction found: " + transaction),
-//                () -> System.out.println("Transaction not found for origin name: " + originNameExists)
-//        );
 
-        long initialTime = System.nanoTime();
+        for (String line : (Iterable<String>) lines::iterator) {
+            try {
+                totalLines++;
 
-        String lastOriginName = "C1868032458";
+                if (totalLines.equals(0L)) {
+                    continue;
+                }
 
-        transactionListRepository.findByOriginName(lastOriginName).ifPresentOrElse(
-                transaction -> System.out.println("Transaction found: " + transaction),
-                () -> System.out.println("Transaction not found for origin name: " + lastOriginName)
-        );
+                String[] fields = line.split(",");
 
-        long finalTime = System.nanoTime();
+                BigDecimal amount = new BigDecimal(fields[2].trim());
 
-        long durationTime = finalTime - initialTime;
+                boolean isFraud = fields[9].trim().equals("1");
 
-        System.out.println("Duration time: " + durationTime + " nanoseconds");
+                if (isFraud) {
+                    totalFraud++;
+                }
 
-        initialTime = System.nanoTime();
+                totalAmount = totalAmount.add(amount);
+            } catch (Exception e) {
+                System.err.println("Error processing transactions: " + e.getMessage());
+                System.err.println("Line content: " + line);
+            }
+        }
 
-        transactionListRepository.findByOriginName(lastOriginName).ifPresentOrElse(
-                transaction -> System.out.println("Transaction found: " + transaction),
-                () -> System.out.println("Transaction not found for origin name: " + lastOriginName)
-        );
-
-        finalTime = System.nanoTime();
-
-        durationTime = finalTime - initialTime;
-
-        System.out.println("Duration time: " + durationTime + " nanoseconds");
+        System.out.println("Total lines: " + totalLines);
+        System.out.println("Total fraud transactions: " + totalFraud);
+        System.out.println("Total amount: " + totalAmount);
 
 
     }
