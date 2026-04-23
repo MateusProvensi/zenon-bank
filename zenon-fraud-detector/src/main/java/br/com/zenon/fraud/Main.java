@@ -1,12 +1,13 @@
 package br.com.zenon.fraud;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.stream.Stream;
 
 public class Main {
 
     void main(String[] args) {
+        MessageResolver.setLocale("pt", "BR");
+
         TransactionReport transactionReport = new TransactionReport("data/fraud_log.csv");
 
         //List<Transaction> transactions = transactionIngestor.getTransactionsLimitBy(100_000);
@@ -38,14 +39,17 @@ public class Main {
 
                 totalAmount = totalAmount.add(amount);
             } catch (Exception e) {
-                System.err.println("Error processing transactions: " + e.getMessage());
-                System.err.println("Line content: " + line);
+                String errorMsg = MessageResolver.getMessage("error.processing.transaction", e.getMessage());
+                String lineMsg = MessageResolver.getMessage("error.line.content", line);
+
+                System.err.println(errorMsg);
+                System.err.println(lineMsg);
             }
         }
 
-        System.out.println("Total lines: " + totalLines);
-        System.out.println("Total fraud transactions: " + totalFraud);
-        System.out.println("Total amount: " + totalAmount);
+        System.out.println(MessageResolver.getMessage("report.total.lines", totalLines));
+        System.out.println(MessageResolver.getMessage("report.total.fraud", totalFraud));
+        System.out.println(MessageResolver.getMessage("report.total.amount", totalAmount));
 
 
     }

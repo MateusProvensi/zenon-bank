@@ -16,7 +16,7 @@ public class TransactionReport {
         try {
             return Files.lines(Path.of(this.filePath));
         } catch (Exception e) {
-            throw new RuntimeException("Error reading file: " + filePath, e);
+            throw new RuntimeException(MessageResolver.getMessage("error.file.read", filePath), e);
         }
     }
 

@@ -49,7 +49,7 @@ public class TransactionIngestor {
             }
 
             if (!CSV_HEADER.equals(header.trim())) {
-                throw new IllegalStateException("CSV Header incorrect: " + header);
+                throw new IllegalStateException(MessageResolver.getMessage("error.file.header.incorrect", header));
             }
 
             List<Transaction> transactions = new ArrayList<>();
@@ -73,7 +73,7 @@ public class TransactionIngestor {
             return List.copyOf(transactions);
 
         } catch (IOException e) {
-            throw new IllegalStateException("Error reading transactions file: " + pathFile, e);
+            throw new IllegalStateException(MessageResolver.getMessage("error.file.read", pathFile), e);
         }
 
     }
@@ -113,14 +113,18 @@ public class TransactionIngestor {
                     isFlaggedFraud
             );
         } catch (Exception e) {
-            System.err.println("Error: " + linha + " - " + e.getMessage());
+            System.err.println(MessageResolver.getMessage("error.processing.transaction", linha + " - " + e.getMessage()));
             return null;
         }
     }
 
     private void validateColumnCount(String[] colunas) {
         if (colunas.length != CsvColumn.values().length) {
-            throw new IllegalArgumentException("Expected " + CsvColumn.values().length + " columns, but found " + colunas.length);
+            throw new IllegalArgumentException(
+                MessageResolver.getMessage("error.column.count",
+                    CsvColumn.values().length,
+                    colunas.length)
+            );
         }
     }
 
@@ -129,7 +133,11 @@ public class TransactionIngestor {
             String value = colunas[col.index];
 
             if (Objects.isNull(value) || value.isBlank()) {
-                throw new IllegalArgumentException("Field '" + col.fieldName + "' (column " + col.index + ") should not be empty");
+                throw new IllegalArgumentException(
+                    MessageResolver.getMessage("error.column.empty",
+                        col.fieldName,
+                        col.index)
+                );
             }
         }
     }
@@ -139,12 +147,16 @@ public class TransactionIngestor {
             Long result = Long.parseLong(value.trim());
 
             if (result < 1) {
-                throw new IllegalArgumentException("Field '" + fieldName + "' should be positive, got: " + result);
+                throw new IllegalArgumentException(
+                    MessageResolver.getMessage("error.field.positive", fieldName, result)
+                );
             }
 
             return result;
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Field '" + fieldName + "' should be a valid long number, got: " + value, e);
+            throw new IllegalArgumentException(
+                MessageResolver.getMessage("error.field.valid.long", fieldName, value), e
+            );
         }
     }
 
@@ -153,12 +165,16 @@ public class TransactionIngestor {
             BigDecimal result = new BigDecimal(value.trim());
 
             if (result.compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException("Field '" + fieldName + "' should be non-negative, got: " + result);
+                throw new IllegalArgumentException(
+                    MessageResolver.getMessage("error.field.non.negative", fieldName, result)
+                );
             }
 
             return result;
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Field '" + fieldName + "' should be a valid decimal number, got: " + value, e);
+            throw new IllegalArgumentException(
+                MessageResolver.getMessage("error.field.valid.decimal", fieldName, value), e
+            );
         }
     }
 
@@ -166,7 +182,9 @@ public class TransactionIngestor {
         String trimmed = value.trim();
 
         if (trimmed.isBlank()) {
-            throw new IllegalArgumentException("Field '" + fieldName + "' should not be empty");
+            throw new IllegalArgumentException(
+                MessageResolver.getMessage("error.field.not.empty", fieldName)
+            );
         }
 
         return trimmed;
@@ -176,7 +194,9 @@ public class TransactionIngestor {
         try {
             return TransactionType.valueOf(value.trim());
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Field '" + fieldName + "' has invalid value: " + value, e);
+            throw new IllegalArgumentException(
+                MessageResolver.getMessage("error.column.invalid.value", fieldName, value), e
+            );
         }
     }
 
@@ -184,7 +204,9 @@ public class TransactionIngestor {
         return switch (value.trim()) {
             case "0" -> false;
             case "1" -> true;
-            default -> throw new IllegalArgumentException("Field '" + fieldName + "' should be 0 or 1, got: " + value);
+            default -> throw new IllegalArgumentException(
+                MessageResolver.getMessage("error.field.boolean.flag", fieldName, value)
+            );
         };
     }
 
