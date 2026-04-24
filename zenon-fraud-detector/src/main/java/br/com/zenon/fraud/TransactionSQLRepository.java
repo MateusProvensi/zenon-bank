@@ -6,35 +6,50 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 
 public class TransactionSQLRepository implements TransactionRepository {
 
-    private static final String URL = "jdbc:postgresql://localhost:5432/transaction_pos";
+    private static final String URL = "jdbc:postgresql://localhost:5432/transaction_pos?reWriteBatchedInserts=true";
+
     private static final String USER = "root";
     private static final String PASSWORD = "root";
     private static final String FIND_BY_ORIGIN_NAME_SQL = """
             SELECT
-                t.step,
-                t.transaction_type,
-                t.amount,
-                t.is_fraud,
-                t.is_flagged_fraud,
-                origin_customer.name AS origin_name,
-                origin_customer.old_balance AS origin_old_balance,
-                origin_customer.new_balance AS origin_new_balance,
-                recipient_customer.name AS recipient_name,
-                recipient_customer.old_balance AS recipient_old_balance,
-                recipient_customer.new_balance AS recipient_new_balance
-            FROM transactions t
-            INNER JOIN transaction_customers origin_customer
-                ON origin_customer.id = t.origin_customer_id
-            INNER JOIN transaction_customers recipient_customer
-                ON recipient_customer.id = t.recipient_customer_id
-            WHERE origin_customer.name = ?
-            ORDER BY t.step DESC
+                step,
+                transaction_type,
+                amount,
+                origin_name,
+                origin_old_balance,
+                origin_new_balance,
+                recipient_name,
+                recipient_old_balance,
+                recipient_new_balance,
+                is_fraud,
+                is_flagged_fraud
+            FROM transactions
+            WHERE origin_name = ?
+            ORDER BY step DESC
             LIMIT 1
             """;
+
+    private static final String SAVE_TRANSACTION_SQL = """
+            INSERT INTO transactions (
+                step,
+                transaction_type,
+                amount,
+                origin_name,
+                origin_old_balance,
+                origin_new_balance,
+                recipient_name,
+                recipient_old_balance,
+                recipient_new_balance,
+                is_fraud,
+                is_flagged_fraud
+            ) VALUES (?, ?::transaction_type_enum, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """;
+    public static final int BATCH_SIZE = 1_000;
 
     private Connection getConnection() throws SQLException {
         return DriverManager.getConnection(URL, USER, PASSWORD);
@@ -66,23 +81,53 @@ public class TransactionSQLRepository implements TransactionRepository {
 
     @Override
     public void save(Transaction transaction) {
-        try (Connection conn = getConnection()) {
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(SAVE_TRANSACTION_SQL)) {
+
+            bindTransaction(stmt, transaction);
+
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            throw new RuntimeException("Erro ao salvar transação", e);
+        }
+    }
+
+    @Override
+    public void saveBatch(List<Transaction> transactions) {
+        if (transactions == null || transactions.isEmpty()) {
+            return;
+        }
+
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(SAVE_TRANSACTION_SQL)) {
+
             conn.setAutoCommit(false);
 
             try {
-                int originCustomerId = saveOrGetCustomerId(conn, transaction.origin());
-                int recipientCustomerId = saveOrGetCustomerId(conn, transaction.recipient());
+                long count = 0L;
 
-                saveTransaction(conn, transaction, originCustomerId, recipientCustomerId);
+                for (Transaction transaction : transactions) {
+                    bindTransaction(stmt, transaction);
+                    stmt.addBatch();
+                    //IO.println("Saving Transaction: " + transaction.step() + " - " + transaction.origin().name() + " -> " + transaction.recipient().name());
 
+                    count++;
+
+                    if (count % BATCH_SIZE == 0) {
+                        stmt.executeBatch();
+                        conn.commit();
+                        //IO.println("JDBC Batch of 1000 transactions saved.");
+                    }
+                }
+
+                stmt.executeBatch();
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();
-                throw new RuntimeException("Erro ao salvar transação e clientes", e);
+                throw new RuntimeException("Erro ao salvar lote de transações", e);
             }
-
         } catch (SQLException e) {
-            throw new RuntimeException("Erro ao salvar transação", e);
+            throw new RuntimeException("Erro ao salvar lote de transações", e);
         }
     }
 
@@ -114,54 +159,17 @@ public class TransactionSQLRepository implements TransactionRepository {
         return resultSet.getBigDecimal(columnName);
     }
 
-    private int saveOrGetCustomerId(Connection conn, TransactionCustomer customer) throws SQLException {
-        String sql = """
-                INSERT INTO transaction_customers (name, old_balance, new_balance)
-                VALUES (?, ?, ?)
-                ON CONFLICT (name) DO UPDATE SET
-                    old_balance = EXCLUDED.old_balance,
-                    new_balance = EXCLUDED.new_balance
-                RETURNING id
-                """;
-
-        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, customer.name());
-            stmt.setBigDecimal(2, customer.oldBalance());
-            stmt.setBigDecimal(3, customer.newBalance());
-
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getInt("id");
-                }
-            }
-        }
-
-        throw new RuntimeException("Erro ao obter ID do cliente");
-    }
-
-    private void saveTransaction(Connection conn, Transaction transaction, int originCustomerId, int recipientCustomerId) throws SQLException {
-        String sql = """
-                INSERT INTO transactions (
-                    step,
-                    transaction_type,
-                    amount,
-                    origin_customer_id,
-                    recipient_customer_id,
-                    is_fraud,
-                    is_flagged_fraud
-                ) VALUES (?, ?::transaction_type_enum, ?, ?, ?, ?, ?)
-                """;
-
-        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setLong(1, transaction.step());
-            stmt.setString(2, transaction.type().name());
-            stmt.setBigDecimal(3, transaction.amount());
-            stmt.setInt(4, originCustomerId);
-            stmt.setInt(5, recipientCustomerId);
-            stmt.setBoolean(6, transaction.isFraud());
-            stmt.setBoolean(7, transaction.isFlaggedFraud());
-
-            stmt.executeUpdate();
-        }
+    private void bindTransaction(PreparedStatement stmt, Transaction transaction) throws SQLException {
+        stmt.setLong(1, transaction.step());
+        stmt.setString(2, transaction.type().name());
+        stmt.setBigDecimal(3, transaction.amount());
+        stmt.setString(4, transaction.origin().name());
+        stmt.setBigDecimal(5, transaction.origin().oldBalance());
+        stmt.setBigDecimal(6, transaction.origin().newBalance());
+        stmt.setString(7, transaction.recipient().name());
+        stmt.setBigDecimal(8, transaction.recipient().oldBalance());
+        stmt.setBigDecimal(9, transaction.recipient().newBalance());
+        stmt.setBoolean(10, transaction.isFraud());
+        stmt.setBoolean(11, transaction.isFlaggedFraud());
     }
 }
