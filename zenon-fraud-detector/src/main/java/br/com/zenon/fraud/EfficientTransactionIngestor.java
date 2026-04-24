@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -44,6 +45,8 @@ public class EfficientTransactionIngestor {
 
     private final String pathFile;
 
+    private final Semaphore dbPermits = new Semaphore(50);
+
     public EfficientTransactionIngestor(String pathFile) {
         this.pathFile = pathFile;
     }
@@ -63,7 +66,7 @@ public class EfficientTransactionIngestor {
     }
 
     public void readAsBatch(Integer maxTransactions, Consumer<List<Transaction>> batchConsumer) {
-        try (ExecutorService executor = Executors.newFixedThreadPool(10);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
              Stream<String> lines = Files.lines(Path.of(this.pathFile)).skip(1)) {
             Long counter = 1L;
             var iterator = lines.iterator();
@@ -86,7 +89,14 @@ public class EfficientTransactionIngestor {
                 if (lineBatch.size() >= LINE_BATCH_SIZE) {
                     final List<String> currentLinesBatch = List.copyOf(lineBatch);
 
-                    executor.submit(() -> executeBatch(currentLinesBatch, batchConsumer));
+                    executor.submit(() -> {
+                        try {
+                            executeBatch(currentLinesBatch, batchConsumer);
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    });
+
                     lineBatch.clear();
                 }
 
@@ -96,7 +106,13 @@ public class EfficientTransactionIngestor {
             if (!lineBatch.isEmpty()) {
                 final List<String> currentLinesBatch = List.copyOf(lineBatch);
 
-                executor.submit(() -> executeBatch(currentLinesBatch, batchConsumer));
+                executor.submit(() -> {
+                    try {
+                        executeBatch(currentLinesBatch, batchConsumer);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                });
             }
         } catch (IOException e) {
             throw new IllegalStateException(MessageResolver.getMessage("error.file.read", pathFile), e);
@@ -110,7 +126,19 @@ public class EfficientTransactionIngestor {
                 .map(Optional::get)
                 .toList();
 
-        batchConsumer.accept(transactions);
+        try {
+            dbPermits.acquire();
+
+            try {
+                batchConsumer.accept(transactions);
+            } finally {
+                dbPermits.release();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            Thread.currentThread().interrupt();
+        }
+
     }
 
     private Optional<Transaction> parseTransaction(String line) {
